@@ -79,6 +79,38 @@ python3 eval/run_eval.py --base-url http://localhost:8000 --questions eval/publi
 第一次跑分很低是正常的。
 评测脚本只依赖 Python 标准库，更多用法见 `eval/README.md`。
 
+### Windows PowerShell
+
+在仓库根目录打开终端 A，使用 Python 3.12 创建环境、重建产物并启动服务。
+
+```powershell
+cd starter
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m kbqa.rebuild
+.\.venv\Scripts\python.exe -m uvicorn kbqa.server:app --host 127.0.0.1 --port 8000
+```
+
+如果 Python 启动器 `py` 不可用，可以用 Python 3.12 的 `python.exe` 执行 `-m venv .venv`。在仓库根目录打开终端 B，运行公开评测。
+
+```powershell
+.\starter\.venv\Scripts\python.exe .\eval\run_eval.py --base-url http://127.0.0.1:8000 --questions .\eval\public_questions.jsonl --out .\starter\var\eval
+```
+
+### 更换数据并重建
+
+默认读取根目录的 `data/pos.db` 与 `knowledge_base/`，在 `starter/var/` 生成 `clean.db` 和 `index.json`。使用替换包时，在运行重建和启动命令的同一个终端中设置 `DATA_DIR`、`KB_DIR`。如需隔离多套运行产物，同时设置 `VAR_DIR`。重建后重新启动服务以载入产物。
+
+```powershell
+$env:DATA_DIR = 'D:\path\to\data'
+$env:KB_DIR = 'D:\path\to\knowledge_base'
+$env:VAR_DIR = 'D:\path\to\runtime'
+.\.venv\Scripts\python.exe -m kbqa.rebuild
+.\.venv\Scripts\python.exe -m uvicorn kbqa.server:app --host 127.0.0.1 --port 8000
+```
+
+通过评测脚本的 `--kb` 参数指向同一份替换知识库。在 `starter/` 下可以运行 `make test`，Windows 上对应的命令是 `.\.venv\Scripts\python.exe -m pytest tests -q`。
+
 ## 第一轮：找出原因并修好
 
 1. 先跑一遍公开评测，记下初始得分。
