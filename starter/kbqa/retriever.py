@@ -236,6 +236,7 @@ class Retriever:
         window: Optional[tuple[str, str]] = None,
         numeric: bool = False,
         historical: Optional[bool] = None,
+        fill_from_excluded: bool = False,
     ) -> SearchResult:
         as_of = as_of or self.today
         if historical is None:
@@ -305,6 +306,12 @@ class Retriever:
                 for positions in unscored.values():
                     if positions:
                         remaining.append((0.0, positions.pop(0)))
+            if fill_from_excluded:
+                remaining.extend(
+                    (0.0, position)
+                    for position in range(len(self.index.chunks))
+                    if position not in allowed
+                )
             for score, position in remaining:
                 if len(hits) >= top_k:
                     break
