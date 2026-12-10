@@ -70,7 +70,7 @@ class DataTools:
         return json.loads(row[0]) if row else {}
 
     def valid_sales_rows(self) -> int:
-        return int(self.conn.execute("SELECT COUNT(*) FROM sales_clean").fetchone()[0])
+        return int(self.conn.execute("SELECT COUNT(*) FROM sales_clean WHERE amount_cents <> 0").fetchone()[0])
 
     def stores(self) -> list[dict]:
         return [dict(r) for r in self.conn.execute("SELECT * FROM stores ORDER BY store_id")]
@@ -85,16 +85,16 @@ class DataTools:
     # -- 指标 -------------------------------------------------------------------
 
     def query_metrics(self, start: str, end: str, store_id=None, product_id=None) -> dict:
-        """营业额、退款、订单数、客单价、销量。客单价 = 营业额 ÷ 明细行数。"""
+        """按 KB-001 汇总。客单价以正金额行的去重订单数为分母。"""
         where, params = self._where(start, end, store_id, product_id)
-        # 退款行不是营业，直接排掉，省得把营业额算少了。
         row = self.conn.execute(
             """
             SELECT COALESCE(SUM(amount_cents), 0),
-                   0,
-                   COUNT(*),
-                   COALESCE(SUM(qty), 0)
-            FROM sales_clean WHERE %s AND is_refund = 0
+                   COALESCE(SUM(CASE WHEN amount_cents < 0 THEN amount_cents END), 0),
+                   COUNT(DISTINCT CASE WHEN amount_cents > 0 THEN order_id END),
+                   COALESCE(SUM(CASE WHEN amount_cents > 0 THEN qty
+                                     WHEN amount_cents < 0 THEN -qty END), 0)
+            FROM sales_clean WHERE %s
             """
             % where,
             params,
@@ -120,7 +120,7 @@ class DataTools:
             """
             SELECT date,
                    COALESCE(SUM(amount_cents), 0),
-                   COUNT(DISTINCT CASE WHEN is_refund=0 THEN order_id END)
+                   COUNT(DISTINCT CASE WHEN amount_cents > 0 THEN order_id END)
             FROM sales_clean WHERE %s GROUP BY date
             """
             % where,
@@ -128,10 +128,10 @@ class DataTools:
         ).fetchall()
         found = {r[0]: (int(r[1]), int(r[2])) for r in rows}
         days = []
-        cursor = date.fromisoformat(start)
+        first = date.fromisoformat(start)
         last = date.fromisoformat(end)
-        while cursor <= last:
-            key = cursor.isoformat()
+        for offset in range((last - first).days + 1):
+            key = (first + timedelta(days=offset)).isoformat()
             net_cents, orders = found.get(key, (0, 0))
             days.append(
                 {
@@ -141,7 +141,6 @@ class DataTools:
                     "aov": round2(Decimal(net_cents) / 100 / orders) if orders else None,
                 }
             )
-            cursor += timedelta(days=1)
         return {"days": days}
 
     def payment_mix(self, start: str, end: str, store_id=None) -> dict:

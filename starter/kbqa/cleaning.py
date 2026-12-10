@@ -99,7 +99,7 @@ class CleaningReport:
 
 def open_readonly(path: Path) -> sqlite3.Connection:
     """只读连接。"""
-    conn = sqlite3.connect("file:%s?mode=ro" % path.as_posix(), uri=True)
+    conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -140,14 +140,14 @@ def clean_rows(
         order_id = (row["order_id"] or "").strip()
         payment = (row["payment"] or "").strip()
         key = (order_id, day.isoformat(), store_id, product_id, qty, cents, payment)
-        if order_id in seen:
+        if key in seen:
             report.removed["6_duplicate_row"] += 1
             continue
-        seen.add(order_id)
+        seen.add(key)
         kept.append(key + (1 if cents < 0 else 0,))
     report.kept_rows = len(kept)
     report.kept_refund_rows = sum(1 for row in kept if row[-1])
-    report.kept_sales_rows = report.kept_rows - report.kept_refund_rows
+    report.kept_sales_rows = sum(1 for row in kept if row[5] > 0)
     return kept, report
 
 
