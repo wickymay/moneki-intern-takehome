@@ -54,7 +54,6 @@ def test_index_cache_detects_content_changes_and_renames(tmp_path):
 
 
 def test_health_counts_indexed_documents(tmp_path, monkeypatch):
-    from kbqa.config import Settings
     from kbqa.service import Service
 
     kb = tmp_path / "kb"
@@ -63,6 +62,4 @@ def test_health_counts_indexed_documents(tmp_path, monkeypatch):
     (kb / "KB-901_指南.md").write_text("# 停车指南\n\n一车一卡。", encoding="utf-8")
     monkeypatch.setenv("KB_DIR", str(kb))
     monkeypatch.setenv("VAR_DIR", str(tmp_path))
-    monkeypatch.setattr(Settings, "index_path", property(lambda settings: settings.var_dir / "index.json"))
-
     assert Service(load_settings()).health()["kb_docs"] == 1

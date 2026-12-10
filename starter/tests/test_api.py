@@ -21,9 +21,10 @@ def test_metrics_summary_ok(client):
     assert "net_revenue" in response.json()
 
 
-def test_metrics_summary_bad_date(client):
+@pytest.mark.parametrize("start", ["2026/06/01", "20260601", "2026-W23-1"])
+def test_metrics_summary_bad_date(client, start):
     response = client.get(
-        "/api/metrics/summary", params={"start": "2026/06/01", "end": "2026-06-30"}
+        "/api/metrics/summary", params={"start": start, "end": "2026-06-30"}
     )
     assert response.status_code == 400
 
@@ -39,7 +40,9 @@ def test_metrics_daily_ok(client):
 def test_retrieve_ok(client):
     response = client.post("/api/retrieve", json={"query": "退款", "top_k": 5})
     assert response.status_code == 200
-    assert isinstance(response.json()["results"], list)
+    results = response.json()["results"]
+    assert len(results) == 5
+    assert all(result["text"] for result in results)
 
 
 def test_data_quality_ok(client):

@@ -7,7 +7,7 @@ import re
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, DecimalException, InvalidOperation
 from pathlib import Path
 from typing import Iterable, Optional
 
@@ -61,8 +61,11 @@ def parse_amount(value: Optional[str]) -> tuple[Optional[int], str]:
     if not text:
         return None, "empty"
     try:
-        cents = int((Decimal(text) * 100).to_integral_value())
-    except (InvalidOperation, ValueError):
+        amount = Decimal(text)
+        if not amount.is_finite():
+            return None, "bad"
+        cents = int((amount * 100).to_integral_value())
+    except DecimalException:
         return None, "bad"
     return cents, "ok"
 
@@ -73,9 +76,12 @@ def parse_qty(value: Optional[str]) -> Optional[int]:
     if not text:
         return None
     try:
-        return int(Decimal(text))
-    except (InvalidOperation, ValueError):
+        quantity = Decimal(text)
+    except InvalidOperation:
         return None
+    if not quantity.is_finite() or quantity != quantity.to_integral_value():
+        return None
+    return int(quantity)
 
 
 @dataclass

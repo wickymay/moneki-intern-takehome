@@ -5,8 +5,17 @@ from contextlib import closing
 
 import pytest
 
-from kbqa.cleaning import build_clean_db, clean_rows, open_readonly
+from kbqa.cleaning import build_clean_db, clean_rows, open_readonly, parse_amount, parse_qty
 from kbqa.tools import DataTools
+
+
+def test_non_finite_amount_is_invalid():
+    assert parse_amount("Infinity") == (None, "bad")
+
+
+def test_quantity_must_be_an_integer():
+    assert parse_qty("1.5") is None
+    assert parse_qty("Infinity") is None
 
 
 def test_open_readonly_accepts_uri_special_characters(tmp_path):
