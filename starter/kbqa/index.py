@@ -16,7 +16,7 @@ from .chunker import CHUNKER_VERSION, Chunk, chunk_documents
 from .loader import Document, knowledge_files, load_knowledge_base
 from .tokenizer import TOKENIZER_VERSION, tokenize
 
-INDEX_VERSION = "bm25-4"
+INDEX_VERSION = "bm25-5"
 K1 = 1.5
 B = 0.75
 
@@ -71,6 +71,10 @@ class BM25Index:
         for canonical in self.aliases.strict_mentions(chunk.text):
             if canonical.lower() not in lowered:
                 tokens.extend(tokenize(canonical))
+        # 门店专属通知有时只在元数据里写门店，正文的词项也应能按编号检索。
+        meta = self.docs_meta.get(chunk.doc_id, {})
+        if meta.get("stores_explicit"):
+            tokens.extend(code.lower() for code in meta["stores"] if code.lower() not in tokens)
         return tokens
 
     def _build(self) -> None:

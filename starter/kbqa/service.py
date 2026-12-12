@@ -94,9 +94,10 @@ class Service:
             return {"results": []}
         query = query or ""
         period = parse_time(query, self.settings.today)
+        scoped_query, store_id = self.catalog.scope_store_query(query)
         result = self.retriever.search(
-            query, top_k=wanted, as_of=period.as_of, year=period.year,
-            window=period.window, fill_from_excluded=True,
+            scoped_query, top_k=wanted, as_of=period.as_of, year=period.year,
+            window=period.window, store_id=store_id, fill_from_excluded=True,
         )
         return {"results": [hit.as_result() for hit in result.hits]}
 

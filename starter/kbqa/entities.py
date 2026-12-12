@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from .aliases import AliasTable
-from .tokenizer import normalise
+from .tokenizer import normalise, tokenize
 
 #: 指标的说法 -> 指标字段。这是语言词表，不是答案。
 METRIC_WORDS: list[tuple[str, tuple[str, ...]]] = [
@@ -151,7 +151,7 @@ class Catalog:
     def find_store(self, text: str) -> tuple[Optional[str], Optional[str]]:
         """返回 (store_id, 未知门店编号)。问到不存在的门店时第二项非空。"""
         lowered = normalise(text)
-        for code in re.findall(r"\bs\d{1,2}\b", lowered):
+        for code in (term for term in tokenize(lowered) if re.fullmatch(r"s\d{1,2}", term)):
             upper = code.upper()
             if upper in self.store_ids():
                 return upper, None
@@ -169,6 +169,33 @@ class Catalog:
                     if normalise(store["store_name"]) == normalise(canonical):
                         return store["store_id"], None
         return None, None
+
+    def scope_store_query(self, text: str) -> tuple[str, Optional[str]]:
+        """把单门店查询的店名或别名改写为编号，保留查询主题。"""
+        store_id, _ = self.find_store(text)
+        if not store_id:
+            return text, None
+
+        name = self.store_name(store_id)
+        names = {normalise(store_id), normalise(name)}
+        if self.aliases:
+            canonical = self.aliases.by_store_code(store_id) or name
+            names.update(
+                normalise(alias) for alias in self.aliases.variants(canonical)
+                if alias and (not alias.isascii() or len(alias.replace(" ", "")) >= 3)
+            )
+
+        patterns = []
+        for name in sorted(names - {""}, key=lambda name: (-len(name), name)):
+            prefix = r"(?<![a-z0-9])" if name[0].isascii() and name[0].isalnum() else ""
+            suffix = r"(?![a-z0-9])" if name[-1].isascii() and name[-1].isalnum() else ""
+            patterns.append(prefix + re.escape(name) + suffix)
+
+        topic, matches = re.subn("|".join(patterns), " ", normalise(text))
+        if not matches or any(self.find_store(topic)):
+            # 多店对比时保留原查询，让各门店的文档都能参与排序。
+            return text, None
+        return f"{store_id} {topic.strip()}".rstrip(), store_id
 
     def find_product(self, text: str) -> tuple[Optional[str], Optional[str]]:
         lowered = normalise(text)
